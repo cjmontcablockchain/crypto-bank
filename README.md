@@ -1,205 +1,214 @@
 # 🏦 CryptoBank - DeFi Banking System
 
-Smart contract avanzado que implementa un sistema bancario descentralizado con depósitos, intereses, préstamos con colateral y liquidaciones.
+A decentralized banking protocol on Ethereum: ETH deposits that earn interest, over-collateralized loans, and permissionless liquidations. It includes a full test suite, a React dApp and a verified deployment on Sepolia.
 
-## 📋 Descripción
+## 🔗 Live Demo (Sepolia testnet)
 
-CryptoBank es un contrato inteligente completo que simula un banco descentralizado con funcionalidades DeFi avanzadas:
+| | |
+|---|---|
+| Network | Sepolia (chain id `11155111`) |
+| Contract | [`0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901`](https://sepolia.etherscan.io/address/0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901#code) |
+| Verification | ✅ Source code verified on Etherscan (solc 0.8.24, optimizer 200 runs) |
+| Deployment block | `12296378` |
+| Max balance per user | 10 ETH |
 
-- **Sistema de Depósitos**: Los usuarios pueden depositar ETH y recibir intereses
-- **Generación de Intereses**: 5% anual calculado automáticamente
-- **Préstamos Colateralizados**: Sistema de préstamos que requiere 150% de colateral
-- **Liquidaciones**: Mecanismo de liquidación cuando el colateral cae bajo 120%
-- **Gestión Administrativa**: Funciones de pausa de emergencia y límites configurables
+This is a testnet deployment using valueless test ETH. Deployment data is also stored in [`deployments/sepolia.json`](deployments/sepolia.json).
 
-## 🎯 Características Principales
+## 📋 Overview
 
-### Sistema de Depósitos
-- Depósito mínimo: 0.01 ETH
-- Límite máximo configurable por el owner
-- Registro automático de timestamp para cálculo de intereses
-- Acumulación de intereses antes de cada operación
+CryptoBank is a smart contract system that simulates a decentralized bank:
 
-### Sistema de Intereses
-- Tasa de interés: 5% anual
-- Cálculo proporcional basado en tiempo transcurrido
-- Intereses reclamables en cualquier momento
-- Reinversión automática de intereses acumulados
+- **Deposits**: users deposit ETH and earn 5% APY
+- **Collateralized loans**: borrow ETH at 8% APR by locking 150% collateral
+- **Liquidations**: anyone can liquidate a loan once collateral falls below 120% of the debt
+- **Administration**: emergency pause and configurable per-user limits
 
-### Sistema de Préstamos
-- Ratio de colateral requerido: 150%
-- Préstamo mínimo: 0.01 ETH
-- Interés del préstamo: 8% anual simple (mayor que el 5% de los depósitos, para que el banco sea sostenible)
-- Threshold de liquidación: 120% (colateral / deuda, donde deuda = principal + intereses)
-- Repago parcial o total: se paga primero el interés y después el principal
-- Devolución proporcional de colateral según el principal pagado
-- Límite de utilización: los préstamos no pueden superar el 80% de los depósitos
-- El colateral de los prestatarios se contabiliza aparte (`totalCollateral`) y nunca se presta ni se retira como si fuera liquidez
+## 🎯 Key Features
 
-### Liquidación
-El liquidador **paga la deuda completa** (principal + intereses) y recibe **todo el colateral**. Su incentivo es la diferencia entre colateral y deuda. El exceso enviado se le devuelve. Los intereses cobrados se registran en `bankReserves`.
+### Deposits
+- Minimum deposit: 0.01 ETH
+- Per-user maximum configurable by the owner
+- Interest is credited automatically before every state-changing operation
+- `receive()` is treated as a deposit and enforces the same rules as `deposit()` (minimum, max balance, pause)
 
-### Seguridad
-- **ReentrancyGuard**: Protección contra ataques de reentrada
-- **Pausable**: Sistema de pausa de emergencia
-- **Ownable**: Control de acceso para funciones administrativas
-- **CEI Pattern**: Checks-Effects-Interactions implementado correctamente
+### Deposit Interest
+- 5% annual rate, **simple interest** (no compounding)
+- Calculated proportionally to elapsed time
+- Claimable at any time with `claimInterest()`
 
-## 🛠️ Tecnologías Utilizadas
+### Loans
+- Required collateral ratio: 150%
+- Minimum loan: 0.01 ETH
+- Borrow rate: 8% APR, simple interest (higher than the 5% deposit rate so the bank stays sustainable)
+- Repayment (partial or full) is applied to **interest first, then principal**
+- Collateral is released in proportion to the principal repaid; any overpayment is refunded
+- **Utilization cap**: total loans cannot exceed 80% of total deposits
+- Borrower collateral is tracked separately (`totalCollateral`) and is never lent out or withdrawable as liquidity
 
-- **Solidity** ^0.8.28
-- **Hardhat** - Framework de desarrollo
-- **OpenZeppelin Contracts** - Librerías de seguridad
-- **Ethers.js** v6 - Interacción con blockchain
-- **Chai** - Testing
+### Liquidation
+A loan becomes liquidatable when `collateral / debt < 120%`, where `debt = principal + accrued interest`. The liquidator **pays the full debt** and **receives all of the collateral**; their incentive is the difference between the two. Any excess ETH sent is refunded. Interest collected is recorded in `bankReserves`.
 
-## 📦 Instalación
+### Security
+- **ReentrancyGuard**: protects every function that transfers ETH
+- **Pausable**: emergency stop
+- **Ownable**: access control for administrative functions
+- **Checks-Effects-Interactions** pattern throughout
+- **Custom errors** for clearer failures and lower gas
+
+## 🛠️ Tech Stack
+
+**Smart contracts**
+- Solidity 0.8.24
+- Hardhat
+- OpenZeppelin Contracts v5
+- Ethers.js v6 + Chai (tests)
+
+**Frontend**
+- React + TypeScript + Vite
+- wagmi 2 + viem
+- RainbowKit
+
+## 📦 Installation
 
 ```bash
-# Clonar el repositorio
 git clone https://github.com/cjmontcablockchain/crypto-bank.git
 cd crypto-bank
-
-# Instalar dependencias
 npm install
 ```
 
-## 🚀 Uso
-
-### Compilar el contrato
+## 🚀 Usage
 
 ```bash
-npx hardhat compile
+npm run compile        # compile the contracts
+npm test               # run the test suite
+npx hardhat coverage   # run tests with coverage
 ```
 
-### Ejecutar tests
+Local deployment:
 
 ```bash
-npx hardhat test
+npm run node           # terminal 1: local Hardhat node
+npm run deploy:local   # terminal 2: deploy CryptoBank
 ```
 
-### Ejecutar tests con cobertura
-
-```bash
-npx hardhat coverage
-```
-
-### Desplegar en red local
-
-```bash
-npx hardhat node
-npx hardhat run scripts/deploy.js --network localhost
-```
-
-## 📊 Estructura del Proyecto
+## 📊 Project Structure
 
 ```
 crypto-bank/
 ├── contracts/
-│   └── CryptoBank.sol          # Contrato principal
+│   └── CryptoBank.sol          # Main contract
 ├── test/
-│   └── CryptoBank.test.js      # Suite de tests (84 tests)
-├── hardhat.config.js           # Configuración de Hardhat
-├── package.json
+│   └── CryptoBank.test.js      # Test suite (102 tests)
+├── scripts/
+│   └── deploy.js               # Deploy (+ Etherscan verification on public networks)
+├── deployments/
+│   └── sepolia.json            # Public deployment data
+├── frontend/                   # React dApp (Vite + wagmi + viem + RainbowKit)
+├── hardhat.config.js
+├── .env.example                # Template for deployment credentials
 └── README.md
 ```
 
-## 🔐 Funciones Principales
+## 🔐 Main Functions
 
-### Funciones de Usuario
+### User functions
 
 ```solidity
-// Depositar ETH
+// Deposit ETH
 function deposit() external payable nonReentrant whenNotPaused
 
-// Retirar ETH
+// Withdraw ETH (credits pending interest first)
 function withdraw(uint256 amount) external nonReentrant whenNotPaused
 
-// Reclamar intereses
+// Claim accrued deposit interest
 function claimInterest() external nonReentrant whenNotPaused
 
-// Tomar préstamo con colateral
+// Borrow against collateral (send >= 150% of the loan as msg.value)
 function takeLoan(uint256 loanAmount) external payable nonReentrant whenNotPaused
 
-// Repagar préstamo
+// Repay a loan (interest first, then principal)
 function repayLoan() external payable nonReentrant whenNotPaused
 
-// Liquidar posición insalubre
+// Liquidate an unhealthy position (msg.value must cover the full debt)
 function liquidate(address borrower) external payable nonReentrant whenNotPaused
 ```
 
-### Funciones Administrativas
+### Admin functions
 
 ```solidity
-// Actualizar límite máximo
+// Update the per-user deposit cap
 function updateMaxBalance(uint256 newMax) external onlyOwner
 
-// Pausar el contrato
+// Pause / unpause the protocol
 function pause() external onlyOwner
-
-// Reanudar el contrato
 function unpause() external onlyOwner
 
-// Retiro de emergencia (solo cuando está pausado)
+// Emergency withdrawal (only while paused)
 function emergencyWithdraw() external onlyOwner whenPaused
 ```
 
-### Funciones de Consulta
+### View functions
 
 ```solidity
-// Obtener información completa de cuenta
-function getAccount(address user) external view returns (AccountInfo memory)
+// Full account snapshot, including pending interest
+function getAccount(address user) external view returns (
+    uint256 depositBalance,
+    uint256 accruedInterest,
+    uint256 totalBalance,
+    uint256 loanBalance,
+    uint256 collateralBalance,
+    uint256 healthFactor,   // collateral / debt, in percent
+    uint256 loanInterest    // accrued + pending loan interest
+)
 
-// Obtener balance del banco
-function getBankBalance() public view returns (uint256)
+// Total ETH held by the contract
+function getBankBalance() external view returns (uint256)
 
-// Obtener estadísticas del banco
-function getBankStats() external view returns (...)
+// Deposits, loans, balance and available liquidity
+function getBankStats() external view returns (uint256, uint256, uint256, uint256)
 
-// Verificar si una posición es liquidable
-function canLiquidate(address borrower) public view returns (bool)
+// Can this position be liquidated right now?
+function canLiquidate(address borrower) external view returns (bool)
 
-// Calcular intereses pendientes
-function getPendingInterest(address user) public view returns (uint256)
+// Pending (not yet credited) deposit interest
+function getPendingInterest(address user) external view returns (uint256)
 ```
 
 ## 🧪 Testing
 
-El proyecto incluye una suite completa de **102 tests** que cubren:
+The project ships with **102 tests** covering:
 
-- ✅ Deployment y configuración inicial
-- ✅ Sistema de depósitos y retiros
-- ✅ Cálculo y reclamación de intereses
-- ✅ Sistema de préstamos y colateral
-- ✅ Repago de préstamos e intereses de préstamos
-- ✅ Liquidación (pago de deuda, reembolso del exceso, préstamos sanos, pausa)
-- ✅ Límites de liquidez y utilización
-- ✅ Funciones administrativas
-- ✅ Pausable functionality
-- ✅ Receive & Fallback (con las mismas validaciones que `deposit()`)
-- ✅ Funciones de consulta
-- ✅ **Tests de seguridad críticos**
-
-### Ejecutar tests
+- ✅ Deployment and initial configuration
+- ✅ Deposits and withdrawals
+- ✅ Deposit interest calculation and claiming
+- ✅ Loans and collateral
+- ✅ Loan repayment and loan interest
+- ✅ Liquidation (debt payment, excess refund, healthy loans, pause)
+- ✅ Liquidity and utilization limits
+- ✅ Admin functions and pausable behavior
+- ✅ `receive()` / `fallback()` (same validation as `deposit()`)
+- ✅ View functions
+- ✅ Critical security scenarios
 
 ```bash
-npx hardhat test
+npm test
 ```
 
-**Resultado: 102/102 tests passing (100%)** ✅
+**Result: 102/102 passing** ✅
 
-## 🔒 Seguridad
+## 🔒 Security
 
-### Medidas Implementadas
+### Implemented measures
 
-1. **ReentrancyGuard**: Todas las funciones que transfieren ETH están protegidas
-2. **Pausable**: Sistema de pausa de emergencia para detener operaciones
-3. **Ownable**: Control de acceso estricto en funciones administrativas
-4. **CEI Pattern**: Checks-Effects-Interactions implementado correctamente
-5. **Custom Errors**: Errores específicos para mejor debugging y ahorro de gas
-6. **Validaciones**: Múltiples modifiers para validación de datos
+1. **ReentrancyGuard** on every function that transfers ETH
+2. **Pausable** emergency stop
+3. **Ownable** access control on administrative functions
+4. **Checks-Effects-Interactions** pattern
+5. **Custom errors** for clearer failures and gas savings
+6. **Liquidity accounting**: collateral is held apart from lendable funds, and withdrawals or loans can never consume it
+7. **Utilization cap** keeps a reserve of deposits un-lent
 
-### Errores Personalizados
+### Custom errors
 
 ```solidity
 error ZeroAddress();
@@ -215,123 +224,110 @@ error InsufficientRepayment();
 error UtilizationExceeded();
 ```
 
-### Supuestos de confianza (limitaciones conocidas)
+### Trust assumptions and known limitations
 
-- **`emergencyWithdraw()`** permite al owner retirar todo el balance del contrato (incluido el colateral) mientras está pausado. Es un diseño centralizado pensado para rescatar fondos; en producción se mitigaría con una multisig y un timelock.
-- **Sin oráculo de precios:** colateral y préstamo son ambos ETH, así que el ratio solo cambia por los intereses. Un banco real con otros activos necesitaría un oráculo.
-- **Interés simple**, sin compuesto ni tasas dinámicas según la utilización.
-- Proyecto educativo / de portafolio: **no ha sido auditado**.
+- **`emergencyWithdraw()`** lets the owner withdraw the entire contract balance (including collateral) while paused. It is a centralized rescue mechanism; in production it would be mitigated with a multisig and a timelock.
+- **No price oracle**: collateral and debt are both ETH, so the ratio only moves through accrued interest. A multi-asset bank would need an oracle.
+- **Simple interest** only: no compounding and no utilization-based dynamic rates.
+- Educational / portfolio project: **it has not been audited**.
 
-## 📈 Constantes del Sistema
+## 📈 System Constants
 
 ```solidity
 uint256 public constant COLLATERAL_RATIO = 150;      // 150%
 uint256 public constant LIQUIDATION_THRESHOLD = 120; // 120%
-uint256 public constant INTEREST_RATE = 5;           // 5% anual (depósitos)
-uint256 public constant BORROW_RATE = 8;             // 8% anual (préstamos)
-uint256 public constant MAX_UTILIZATION = 80;        // 80% de los depósitos
+uint256 public constant INTEREST_RATE = 5;           // 5% APY (deposits)
+uint256 public constant BORROW_RATE = 8;             // 8% APR (loans)
+uint256 public constant MAX_UTILIZATION = 80;        // 80% of deposits
 uint256 public constant MIN_DEPOSIT = 0.01 ether;
 uint256 public constant MIN_LOAN = 0.01 ether;
 ```
 
-## 📝 Eventos
+## 📝 Events
 
 ```solidity
-event Deposited(address indexed user, uint256 amount, uint256 newBalance);
-event Withdrawn(address indexed user, uint256 amount, uint256 newBalance);
-event InterestClaimed(address indexed user, uint256 amount);
-event LoanTaken(address indexed borrower, uint256 loanAmount, uint256 collateral);
-event LoanRepaid(address indexed borrower, uint256 amount, uint256 remainingLoan);
-event Liquidated(address indexed borrower, address indexed liquidator, uint256 collateral);
-event MaxBalanceUpdated(uint256 newMaxBalance);
-event EmergencyWithdraw(address indexed owner, uint256 amount);
+event Deposited(address indexed user, uint256 amount, uint256 newBalance, uint256 timestamp);
+event Withdrawn(address indexed user, uint256 amount, uint256 remainingBalance, uint256 timestamp);
+event InterestClaimed(address indexed user, uint256 interestAmount, uint256 timestamp);
+event LoanTaken(address indexed borrower, uint256 loanAmount, uint256 collateralAmount, uint256 timestamp);
+event LoanRepaid(address indexed borrower, uint256 repayAmount, uint256 remainingLoan, uint256 timestamp);
+event Liquidated(address indexed liquidator, address indexed borrower, uint256 loanAmount, uint256 collateralSeized, uint256 timestamp);
+event MaxBalanceUpdated(uint256 oldMax, uint256 newMax);
+event EmergencyWithdraw(address indexed admin, uint256 amount);
 ```
 
-## 🎓 Aprendizajes del Proyecto
+## 🌐 Frontend
 
-Este proyecto me permitió profundizar en:
+A dApp in `frontend/` built with **Vite + React + TypeScript + wagmi 2 + viem + RainbowKit**.
 
-- Patrones de seguridad en Solidity (ReentrancyGuard, CEI Pattern)
-- Matemáticas financieras en blockchain (intereses compuestos, ratios de colateral)
-- Gestión de estado complejo en contratos inteligentes
-- Testing exhaustivo con Hardhat y Chai
-- Optimización de gas mediante custom errors
-- Implementación de sistemas DeFi avanzados
+Features: wallet connection (MetaMask, WalletConnect…), deposits, withdrawals, interest, collateralized loans, liquidations, an owner-only admin panel, a live event history, clear transaction states, translated contract errors, wrong-network detection, and **pre-flight simulation** of every transaction so contract errors show up before the wallet opens (no gas wasted on failing transactions).
 
-## 👨‍💻 Autor
+```bash
+cd frontend
+cp .env.example .env   # then fill in the variables (see below)
+npm install
+npm run dev
+```
+
+`frontend/.env` variables:
+
+| Variable | Description |
+|---|---|
+| `VITE_CONTRACT_ADDRESS` | Deployed contract address |
+| `VITE_CHAIN_ID` | `31337` (local Hardhat) or `11155111` (Sepolia) |
+| `VITE_DEPLOY_BLOCK` | Deployment block; speeds up reading the event history |
+| `VITE_WC_PROJECT_ID` | Free Project ID from [Reown](https://cloud.reown.com) (WalletConnect) |
+| `VITE_SEPOLIA_RPC` | (Optional) your own Sepolia RPC |
+
+## 🛠️ Deploy Your Own Instance
+
+1. **Test wallet**: create a brand-new wallet just for this and get Sepolia ETH from a faucet (e.g. [sepolia-faucet.pk910.de](https://sepolia-faucet.pk910.de)). Never use your main wallet.
+2. **Credentials**: `cp .env.example .env` in the project root and fill in `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` and `ETHERSCAN_API_KEY`. Always edit `.env`, never `.env.example`.
+3. **Tests**: `npm test`
+4. **Deploy and verify**: `npm run deploy:sepolia`. The script deploys, waits for 5 confirmations, attempts Etherscan verification and writes the public data to `deployments/sepolia.json`.
+   If verification fails because of indexing delay, retry with:
+   ```bash
+   npx hardhat verify --network sepolia <ADDRESS> <MAX_BALANCE_IN_WEI>
+   ```
+   If the CLI keeps failing, you can verify from the Etherscan UI using the *Standard-Json-Input* option with the input taken from `artifacts/build-info/`.
+5. **Frontend**: copy the variables printed by the script into `frontend/.env`.
+6. **Publish the frontend**: `cd frontend && npm run build`, then upload `frontend/dist` to Vercel or Netlify. On Vercel, use `frontend` as the root directory and define the same `VITE_*` variables in the project settings.
+
+## 🔐 Secrets Management
+
+- `.env`, `frontend/.env` and any variants are in `.gitignore`; only the `.env.example` templates are versioned.
+- Keys (deployer private key, API keys, RPC URLs containing a key) live only in local `.env` files and are never committed.
+- `VITE_*` variables are bundled into the code shipped to the browser, so **never put secrets there**. If you use an RPC with an API key, restrict it by domain at the provider.
+- Always deploy with a dedicated test wallet.
+
+## 🎓 What I Learned
+
+This project let me go deeper into:
+
+- Solidity security patterns (ReentrancyGuard, Checks-Effects-Interactions)
+- Financial math on-chain (interest accrual, collateral ratios, health factors)
+- Complex state management and liquidity accounting in smart contracts
+- Thorough testing with Hardhat and Chai, including time travel for interest
+- Gas optimization with custom errors
+- Building, deploying and verifying a full-stack DeFi dApp on a public testnet
+
+## 👨‍💻 Author
 
 **Carlos J. Montesinos**
 
 - GitHub: [@cjmontcablockchain](https://github.com/cjmontcablockchain)
 - LinkedIn: [Carlos J. Montero](https://www.linkedin.com/in/carlos-j-montero-cabrera-blockchain-web3)
 
-## 📄 Licencia
+## 📄 License
 
-Este proyecto está bajo la Licencia MIT.
+This project is licensed under the MIT License.
 
-## 🙏 Agradecimientos
+## 🙏 Acknowledgements
 
-- OpenZeppelin por sus contratos de seguridad
-- Hardhat por el excelente framework de desarrollo
-- Comunidad de Solidity por la documentación y mejores prácticas
+- OpenZeppelin for their security-audited contracts
+- Hardhat for the excellent development framework
+- The Solidity community for documentation and best practices
 
 ---
 
-**Nota**: Este es un proyecto educativo. No usar en producción sin una auditoría de seguridad profesional.
-
-## 🌐 Frontend
-
-Dapp en `frontend/` con **Vite + React + TypeScript + wagmi 2 + viem + RainbowKit**.
-
-Funcionalidades: conexión de wallet (MetaMask, WalletConnect…), depósitos, retiros, intereses, préstamos con colateral, liquidaciones, panel de administración (solo visible para el owner), historial de eventos en vivo, estados de transacción y errores del contrato traducidos, y detección de red incorrecta.
-
-```bash
-cd frontend
-cp .env.example .env   # y rellena las variables (ver abajo)
-npm install
-npm run dev
-```
-
-Variables de `frontend/.env`:
-
-| Variable | Descripción |
-|---|---|
-| `VITE_CONTRACT_ADDRESS` | Dirección del contrato desplegado |
-| `VITE_CHAIN_ID` | `31337` (Hardhat local) o `11155111` (Sepolia) |
-| `VITE_DEPLOY_BLOCK` | Bloque de despliegue, acelera la lectura del historial |
-| `VITE_WC_PROJECT_ID` | Project ID gratuito de [Reown](https://cloud.reown.com) (WalletConnect) |
-| `VITE_SEPOLIA_RPC` | (Opcional) RPC propio de Sepolia |
-
-## 🌍 Despliegue en Sepolia (testnet)
-
-| | |
-|---|---|
-| Red | Sepolia (chain id `11155111`) |
-| Contrato `CryptoBank` | [`0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901`](https://sepolia.etherscan.io/address/0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901#code) |
-| Verificación | ✅ Código fuente verificado en Etherscan (solc 0.8.24, optimizer 200 runs) |
-| Bloque de despliegue | `12296378` |
-| Balance máximo por usuario | 10 ETH |
-
-Es un despliegue de pruebas con ETH sin valor real. Los datos públicos también están en [`deployments/sepolia.json`](deployments/sepolia.json).
-
-Para interactuar con él: añade la red Sepolia a tu wallet, consigue ETH de prueba en un faucet y arranca el front con las variables de la tabla anterior.
-
-## 🛠️ Cómo desplegar tu propia instancia
-
-1. **Wallet de pruebas:** crea una wallet nueva solo para esto y consigue ETH de Sepolia en un faucet (p. ej. [sepolia-faucet.pk910.de](https://sepolia-faucet.pk910.de)). Nunca uses tu wallet principal.
-2. **Credenciales:** `cp .env.example .env` en la raíz y completa `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` y `ETHERSCAN_API_KEY`. Edita siempre `.env`, nunca `.env.example`.
-3. **Tests:** `npm test`
-4. **Desplegar y verificar:** `npm run deploy:sepolia`. El script despliega, espera 5 confirmaciones, intenta verificar el contrato en Etherscan y guarda los datos públicos en `deployments/sepolia.json`.
-   Si la verificación falla por retraso de indexación, repítela con:
-   ```bash
-   npx hardhat verify --network sepolia <DIRECCION> <MAX_BALANCE_EN_WEI>
-   ```
-5. **Frontend:** copia en `frontend/.env` las variables que imprime el script.
-6. **Publicar el front:** `cd frontend && npm run build` y sube `frontend/dist` a Vercel o Netlify. En Vercel, usa `frontend` como directorio raíz y define las mismas variables `VITE_*` en el panel del proyecto.
-
-## 🔐 Gestión de secretos
-
-- `.env`, `frontend/.env` y cualquier variante están en `.gitignore`; solo se versionan las plantillas `.env.example`.
-- Las claves (clave privada del deployer, API keys, URLs de RPC con clave) viven únicamente en archivos `.env` locales y nunca se suben al repositorio.
-- Las variables `VITE_*` del front se incluyen en el código que recibe el navegador, así que **no pongas ahí nada secreto**. Si usas un RPC con API key, aplícale restricciones de dominio en el proveedor.
-- Usa siempre una wallet de pruebas dedicada para desplegar.
+**Note**: This is an educational project. Do not use it in production without a professional security audit.
