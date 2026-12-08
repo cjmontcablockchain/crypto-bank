@@ -307,7 +307,8 @@ Variables de `frontend/.env`:
 | | |
 |---|---|
 | Red | Sepolia (chain id `11155111`) |
-| Contrato `CryptoBank` | [`0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901`](https://sepolia.etherscan.io/address/0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901) |
+| Contrato `CryptoBank` | [`0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901`](https://sepolia.etherscan.io/address/0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901#code) |
+| Verificación | ✅ Código fuente verificado en Etherscan (solc 0.8.24, optimizer 200 runs) |
 | Bloque de despliegue | `12296378` |
 | Balance máximo por usuario | 10 ETH |
 
