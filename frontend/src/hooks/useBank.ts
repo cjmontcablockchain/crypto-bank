@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { useAccount, useReadContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
+import { useEffect, useState } from "react";
+import { useAccount, usePublicClient, useReadContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { cryptoBankAbi } from "../abi/cryptoBank";
@@ -50,33 +50,53 @@ type WriteName =
   | "deposit" | "withdraw" | "claimInterest" | "takeLoan" | "repayLoan"
   | "liquidate" | "updateMaxBalance" | "pause" | "unpause" | "emergencyWithdraw";
 
-/** Envía una tx, espera su confirmación y refresca las lecturas del banco. */
+/**
+ * Sends a tx: simulates it first (to surface contract errors without spending gas or opening the wallet),
+ * then signs it, waits for confirmation and refreshes the bank reads.
+ */
 export function useBankTx() {
   const qc = useQueryClient();
-  const { writeContract, data: hash, isPending, error, reset } = useWriteContract();
+  const { address } = useAccount();
+  const publicClient = usePublicClient({ chainId: TARGET_CHAIN_ID });
+  const { writeContract, data: hash, isPending, error, reset: resetWrite } = useWriteContract();
   const receipt = useWaitForTransactionReceipt({ hash, chainId: TARGET_CHAIN_ID });
+  const [simulating, setSimulating] = useState(false);
+  const [simError, setSimError] = useState<unknown>();
 
   useEffect(() => {
     if (receipt.isSuccess) qc.invalidateQueries();
   }, [receipt.isSuccess, qc]);
 
-  const send = (functionName: WriteName, args?: readonly unknown[], value?: bigint) =>
-    writeContract({
-      ...base,
-      functionName,
-      args: args as never,
-      value,
-    } as never);
+  const reset = () => {
+    setSimError(undefined);
+    resetWrite();
+  };
 
-  const error_ = error ?? receipt.error;
+  const send = async (functionName: WriteName, args?: readonly unknown[], value?: bigint) => {
+    const request = { ...base, functionName, args: args as never, value } as never;
+    resetWrite();
+    setSimError(undefined);
+    setSimulating(true);
+    try {
+      await publicClient?.simulateContract({ ...(request as object), account: address } as never);
+    } catch (e) {
+      setSimError(e);
+      return;
+    } finally {
+      setSimulating(false);
+    }
+    writeContract(request);
+  };
+
   return {
     send,
     reset,
     hash,
+    isSimulating: simulating,
     isSigning: isPending,
     isConfirming: !!hash && receipt.isLoading,
     isSuccess: receipt.isSuccess,
-    error: error_,
-    busy: isPending || (!!hash && receipt.isLoading),
+    error: simError ?? error ?? receipt.error,
+    busy: simulating || isPending || (!!hash && receipt.isLoading),
   };
 }

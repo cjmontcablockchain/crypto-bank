@@ -24,18 +24,18 @@ export default function App() {
 
       {!configured ? (
         <div className="card warn-box">
-          Define <code>VITE_CONTRACT_ADDRESS</code> en <code>frontend/.env</code> con la dirección del contrato desplegado.
+          Set <code>VITE_CONTRACT_ADDRESS</code> in <code>frontend/.env</code> to the deployed contract address.
         </div>
       ) : (
         <>
           <BankStats />
           {!isConnected ? (
-            <div className="card center">Conecta tu wallet para depositar, pedir préstamos y ver tu historial.</div>
+            <div className="card center">Connect your wallet to deposit, borrow and view your history.</div>
           ) : wrongNetwork ? (
             <div className="card warn-box center">
-              <p>Estás en una red incorrecta.</p>
+              <p>You are connected to the wrong network.</p>
               <button disabled={isPending} onClick={() => switchChain({ chainId: TARGET_CHAIN_ID })}>
-                Cambiar a la red correcta
+                Switch to the correct network
               </button>
             </div>
           ) : (
@@ -49,7 +49,7 @@ export default function App() {
           )}
         </>
       )}
-      <footer className="muted small">Contrato: <code>{CONTRACT_ADDRESS || "no configurado"}</code></footer>
+      <footer className="muted small">Contract: <code>{CONTRACT_ADDRESS || "not configured"}</code></footer>
     </div>
   );
 }

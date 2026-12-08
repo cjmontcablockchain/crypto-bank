@@ -10,4 +10,4 @@ export const fmtEth = (v: bigint | undefined, digits = 4) => {
 
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-export const fmtDate = (ts: bigint) => new Date(Number(ts) * 1000).toLocaleString();
+export const fmtDate = (ts: bigint) => new Date(Number(ts) * 1000).toLocaleString("en-US");

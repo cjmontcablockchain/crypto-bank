@@ -1,27 +1,27 @@
 import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError } from "viem";
 
 const MESSAGES: Record<string, string> = {
-  MaxBalanceExceeded: "Superas el balance máximo permitido por usuario.",
-  InsufficientBalance: "Saldo insuficiente (en tu cuenta o en el banco).",
-  TransferFailed: "Falló la transferencia de ETH.",
-  NoDeposit: "No tienes ningún depósito.",
-  InvalidAmount: "Cantidad inválida (revisa los mínimos).",
-  InsufficientCollateral: "Colateral insuficiente: se requiere el 150 % del préstamo.",
-  NoLoan: "No hay préstamo activo.",
-  LoanHealthy: "El préstamo es saludable: no se puede liquidar.",
-  ZeroAddress: "Dirección inválida.",
-  InsufficientLiquidity: "El banco no tiene liquidez libre suficiente ahora mismo.",
-  InsufficientRepayment: "Debes pagar la deuda completa (principal + intereses) para liquidar.",
-  UtilizationExceeded: "El banco alcanzó su límite de préstamos (80 % de los depósitos).",
-  EnforcedPause: "El banco está pausado.",
-  ExpectedPause: "El banco debe estar pausado para esta acción.",
-  OwnableUnauthorizedAccount: "Solo el owner puede hacer esto.",
+  MaxBalanceExceeded: "This deposit would exceed the maximum balance allowed per user.",
+  InsufficientBalance: "The amount exceeds your deposit or the bank's available liquidity.",
+  TransferFailed: "The ETH transfer failed.",
+  NoDeposit: "You have no deposit.",
+  InvalidAmount: "Invalid amount (check the minimums).",
+  InsufficientCollateral: "Insufficient collateral: 150% of the loan amount is required.",
+  NoLoan: "There is no active loan.",
+  LoanHealthy: "The loan is healthy and cannot be liquidated.",
+  ZeroAddress: "Invalid address.",
+  InsufficientLiquidity: "The bank does not have enough free liquidity right now.",
+  InsufficientRepayment: "You must pay the full debt (principal + interest) to liquidate.",
+  UtilizationExceeded: "The bank reached its lending limit (80% of total deposits).",
+  EnforcedPause: "The bank is paused.",
+  ExpectedPause: "The bank must be paused for this action.",
+  OwnableUnauthorizedAccount: "Only the owner can do this.",
 };
 
 export function parseError(err: unknown): string {
   if (err instanceof BaseError) {
     if (err.walk((e) => e instanceof UserRejectedRequestError)) {
-      return "Transacción rechazada en la wallet.";
+      return "Transaction rejected in your wallet.";
     }
     const reverted = err.walk((e) => e instanceof ContractFunctionRevertedError);
     if (reverted instanceof ContractFunctionRevertedError) {
@@ -31,5 +31,5 @@ export function parseError(err: unknown): string {
     }
     return err.shortMessage;
   }
-  return err instanceof Error ? err.message : "Error desconocido";
+  return err instanceof Error ? err.message : "Unknown error";
 }

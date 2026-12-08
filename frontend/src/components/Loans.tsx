@@ -15,18 +15,18 @@ function TakeLoan({ paused }: { paused?: boolean }) {
 
   return (
     <div className="card">
-      <h3>Pedir préstamo</h3>
-      <p className="muted">Mínimo 0.01 ETH · interés 8 % anual · colateral 150 %.</p>
+      <h3>Borrow</h3>
+      <p className="muted">Minimum 0.01 ETH · 8% APR · 150% collateral.</p>
       <div className="row">
-        <input inputMode="decimal" placeholder="Cantidad a pedir (ETH)" value={value}
+        <input inputMode="decimal" placeholder="Amount to borrow (ETH)" value={value}
           onChange={(e) => { setValue(e.target.value); tx.reset(); }} />
         <button disabled={paused || tx.busy || !loan || tooSmall}
           onClick={() => loan && tx.send("takeLoan", [loan], collateral)}>
-          {tx.busy ? "Procesando…" : "Solicitar"}
+          {tx.busy ? "Processing…" : "Borrow"}
         </button>
       </div>
-      {loan && <p className="muted small">Colateral a enviar: <b>{formatEther(collateral)} ETH</b></p>}
-      {tooSmall && <p className="tx fail">El mínimo es 0.01 ETH.</p>}
+      {loan && <p className="muted small">Collateral to send: <b>{formatEther(collateral)} ETH</b></p>}
+      {tooSmall && <p className="tx fail">The minimum is 0.01 ETH.</p>}
       <TxStatus tx={tx} />
     </div>
   );
@@ -40,16 +40,16 @@ export function Loans() {
 
   return (
     <section>
-      <h2>Préstamos</h2>
+      <h2>Loans</h2>
       <div className="grid">
         <TakeLoan paused={paused} />
         <ActionForm
-          title="Repagar préstamo"
-          description={debt ? `Deuda actual: ${fmtEth(debt, 6)} ETH (principal + intereses)` : "No tienes préstamo activo."}
-          button="Repagar"
+          title="Repay loan"
+          description={debt ? `Current debt: ${fmtEth(debt, 6)} ETH (principal + interest)` : "You have no active loan."}
+          button="Repay"
           disabled={paused || !loan}
           maxValue={debt ? debt + debt / 1000n : undefined}
-          hint="Se paga primero el interés y luego el principal. El colateral se libera en proporción al principal; el exceso se devuelve."
+          hint="Interest is paid first, then principal. Collateral is released in proportion to the principal repaid; any excess is refunded."
           onSubmit={(tx, amount) => tx.send("repayLoan", [], amount)}
         />
       </div>

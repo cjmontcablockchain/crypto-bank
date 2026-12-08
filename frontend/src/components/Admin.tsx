@@ -13,28 +13,28 @@ export function Admin() {
 
   return (
     <section>
-      <h2>Administración <span className="badge">owner</span></h2>
+      <h2>Administration <span className="badge">owner</span></h2>
       <div className="grid">
         <div className="card">
-          <h3>{paused ? "Reanudar banco" : "Pausar banco"}</h3>
+          <h3>{paused ? "Unpause bank" : "Pause bank"}</h3>
           <button className={paused ? "" : "danger"} disabled={pauseTx.busy}
             onClick={() => pauseTx.send(paused ? "unpause" : "pause")}>
-            {paused ? "Reanudar" : "Pausar"}
+            {paused ? "Unpause" : "Pause"}
           </button>
           <TxStatus tx={pauseTx} />
         </div>
         <div className="card">
-          <h3>Retiro de emergencia</h3>
-          <p className="muted small">Solo con el banco pausado. Envía todo el balance al owner.</p>
+          <h3>Emergency withdrawal</h3>
+          <p className="muted small">Only while paused. Sends the entire balance to the owner.</p>
           <button className="danger" disabled={!paused || emergency.busy} onClick={() => emergency.send("emergencyWithdraw")}>
-            Retirar todo
+            Withdraw all
           </button>
           <TxStatus tx={emergency} />
         </div>
         <ActionForm
-          title="Balance máximo por usuario"
-          button="Actualizar"
-          placeholder="Nuevo máximo (ETH)"
+          title="Max balance per user"
+          button="Update"
+          placeholder="New maximum (ETH)"
           onSubmit={(tx, amount) => tx.send("updateMaxBalance", [amount])}
         />
       </div>

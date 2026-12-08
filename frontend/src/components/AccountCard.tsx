@@ -12,27 +12,27 @@ export function AccountCard() {
 
   return (
     <section>
-      <h2>Mi cuenta</h2>
+      <h2>My account</h2>
       <div className="stats">
-        <div className="stat"><span className="muted small">Depósito</span><strong>{fmtEth(deposit)} ETH</strong></div>
-        <div className="stat"><span className="muted small">Interés acumulado</span><strong>{fmtEth(interest, 6)} ETH</strong></div>
+        <div className="stat"><span className="muted small">Deposit</span><strong>{fmtEth(deposit)} ETH</strong></div>
+        <div className="stat"><span className="muted small">Accrued interest</span><strong>{fmtEth(interest, 6)} ETH</strong></div>
         <div className="stat"><span className="muted small">Total</span><strong>{fmtEth(total)} ETH</strong></div>
       </div>
 
       <div className="grid">
         <ActionForm
-          title="Depositar"
-          description="Mínimo 0.01 ETH. Genera 5 % anual."
-          button="Depositar"
+          title="Deposit"
+          description="Minimum 0.01 ETH. Earns 5% APY."
+          button="Deposit"
           disabled={paused}
           onSubmit={(tx, amount) => tx.send("deposit", [], amount)}
         />
         <ActionForm
-          title="Retirar"
-          button="Retirar"
+          title="Withdraw"
+          button="Withdraw"
           disabled={paused || noDeposit}
           maxValue={deposit}
-          hint="Retirar acredita el interés pendiente antes de restar."
+          hint="Pending interest is credited before the withdrawal."
           onSubmit={(tx, amount) => tx.send("withdraw", [amount])}
         />
       </div>
@@ -40,11 +40,11 @@ export function AccountCard() {
       <div className="card">
         <div className="row between">
           <div>
-            <h3>Reclamar intereses</h3>
-            <p className="muted">Disponible: {fmtEth(interest, 6)} ETH</p>
+            <h3>Claim interest</h3>
+            <p className="muted">Available: {fmtEth(interest, 6)} ETH</p>
           </div>
           <button disabled={paused || noDeposit || claim.busy} onClick={() => claim.send("claimInterest")}>
-            {claim.busy ? "Procesando…" : "Reclamar"}
+            {claim.busy ? "Processing…" : "Claim"}
           </button>
         </div>
         <TxStatus tx={claim} />
@@ -52,12 +52,12 @@ export function AccountCard() {
 
       {loan !== undefined && loan > 0n && (
         <div className="card warn-box">
-          <h3>Préstamo activo</h3>
-          <p>Principal: <b>{fmtEth(loan)} ETH</b> · Intereses (8 % anual): <b>{fmtEth(loanInterest, 6)} ETH</b> · Colateral: <b>{fmtEth(collateral)} ETH</b></p>
+          <h3>Active loan</h3>
+          <p>Principal: <b>{fmtEth(loan)} ETH</b> · Interest (8% APR): <b>{fmtEth(loanInterest, 6)} ETH</b> · Collateral: <b>{fmtEth(collateral)} ETH</b></p>
           <p>
             Health factor:{" "}
             <b className={health! < 120n ? "bad-text" : health! < 150n ? "warn-text" : "good-text"}>{health?.toString()} %</b>
-            <span className="muted small"> (liquidable bajo 120 %)</span>
+            <span className="muted small"> (liquidatable below 120%)</span>
           </p>
         </div>
       )}

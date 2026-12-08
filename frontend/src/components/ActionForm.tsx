@@ -14,7 +14,7 @@ type Props = {
   maxValue?: bigint;
 };
 
-/** Formulario genérico de una sola cantidad en ETH con estado de transacción. */
+/** Generic single-amount (ETH) form with transaction status. */
 export function ActionForm({ title, description, button, placeholder = "0.0", onSubmit, disabled, hint, maxValue }: Props) {
   const tx = useBankTx();
   const [value, setValue] = useState("");
@@ -46,7 +46,7 @@ export function ActionForm({ title, description, button, placeholder = "0.0", on
           disabled={disabled || tx.busy || !amount || invalid}
           onClick={() => amount && onSubmit(tx, amount)}
         >
-          {tx.busy ? "Procesando…" : button}
+          {tx.busy ? "Processing…" : button}
         </button>
       </div>
       {hint && <p className="muted small">{hint}</p>}

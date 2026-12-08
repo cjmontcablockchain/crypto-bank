@@ -7,18 +7,18 @@ export function BankStats() {
   const [deposits, loans, balance, liquidity] = data ?? [];
 
   const items = [
-    ["Depósitos totales", `${fmtEth(deposits)} ETH`],
-    ["Préstamos activos", `${fmtEth(loans)} ETH`],
-    ["Balance del banco", `${fmtEth(balance)} ETH`],
-    ["Liquidez disponible", `${fmtEth(liquidity)} ETH`],
-    ["Máx. por usuario", `${fmtEth(maxBalance)} ETH`],
+    ["Total deposits", `${fmtEth(deposits)} ETH`],
+    ["Active loans", `${fmtEth(loans)} ETH`],
+    ["Bank balance", `${fmtEth(balance)} ETH`],
+    ["Available liquidity", `${fmtEth(liquidity)} ETH`],
+    ["Max per user", `${fmtEth(maxBalance)} ETH`],
   ];
 
   return (
     <section>
       <div className="section-head">
-        <h2>Estado del banco</h2>
-        <span className={`badge ${paused ? "bad" : "good"}`}>{paused ? "Pausado" : "Operativo"}</span>
+        <h2>Bank status</h2>
+        <span className={`badge ${paused ? "bad" : "good"}`}>{paused ? "Paused" : "Operational"}</span>
       </div>
       <div className="stats">
         {items.map(([label, value]) => (
@@ -28,7 +28,7 @@ export function BankStats() {
           </div>
         ))}
       </div>
-      <p className="muted small">APY 5 % simple · Colateral 150 % · Liquidación bajo 120 %</p>
+      <p className="muted small">5% APY (simple) · 8% borrow rate · 150% collateral · Liquidation below 120%</p>
     </section>
   );
 }

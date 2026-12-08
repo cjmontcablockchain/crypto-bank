@@ -5,12 +5,12 @@ import { CONTRACT_ADDRESS, DEPLOY_BLOCK, TARGET_CHAIN_ID } from "../lib/config";
 import { fmtDate, fmtEth, shortAddr } from "../lib/format";
 
 const LABELS: Record<string, string> = {
-  Deposited: "Depósito",
-  Withdrawn: "Retiro",
-  InterestClaimed: "Interés reclamado",
-  LoanTaken: "Préstamo solicitado",
-  LoanRepaid: "Préstamo repagado",
-  Liquidated: "Liquidación",
+  Deposited: "Deposit",
+  Withdrawn: "Withdrawal",
+  InterestClaimed: "Interest claimed",
+  LoanTaken: "Loan taken",
+  LoanRepaid: "Loan repaid",
+  Liquidated: "Liquidation",
 };
 
 export function History() {
@@ -49,13 +49,13 @@ export function History() {
 
   return (
     <section>
-      <h2>Historial</h2>
+      <h2>History</h2>
       <div className="card">
-        {isLoading ? <p className="muted">Cargando…</p> : data.length === 0 ? (
-          <p className="muted">Sin movimientos todavía.</p>
+        {isLoading ? <p className="muted">Loading…</p> : data.length === 0 ? (
+          <p className="muted">No activity yet.</p>
         ) : (
           <table>
-            <thead><tr><th>Tipo</th><th>Cantidad</th><th>Fecha</th><th>Tx</th></tr></thead>
+            <thead><tr><th>Type</th><th>Amount</th><th>Date</th><th>Tx</th></tr></thead>
             <tbody>
               {data.slice(0, 20).map((l) => {
                 const a = l.args as Record<string, bigint>;
