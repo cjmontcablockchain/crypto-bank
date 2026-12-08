@@ -313,7 +313,7 @@ This project let me go deeper into:
 
 ## 👨‍💻 Author
 
-**Carlos J. Montesinos**
+**Carlos J. Montero**
 
 - GitHub: [@cjmontcablockchain](https://github.com/cjmontcablockchain)
 - LinkedIn: [Carlos J. Montero](https://www.linkedin.com/in/carlos-j-montero-cabrera-blockchain-web3)
