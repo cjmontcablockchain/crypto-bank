@@ -29,9 +29,15 @@ CryptoBank es un contrato inteligente completo que simula un banco descentraliza
 ### Sistema de Préstamos
 - Ratio de colateral requerido: 150%
 - Préstamo mínimo: 0.01 ETH
-- Threshold de liquidación: 120%
-- Repago parcial o total de préstamos
-- Devolución proporcional de colateral
+- Interés del préstamo: 8% anual simple (mayor que el 5% de los depósitos, para que el banco sea sostenible)
+- Threshold de liquidación: 120% (colateral / deuda, donde deuda = principal + intereses)
+- Repago parcial o total: se paga primero el interés y después el principal
+- Devolución proporcional de colateral según el principal pagado
+- Límite de utilización: los préstamos no pueden superar el 80% de los depósitos
+- El colateral de los prestatarios se contabiliza aparte (`totalCollateral`) y nunca se presta ni se retira como si fuera liquidez
+
+### Liquidación
+El liquidador **paga la deuda completa** (principal + intereses) y recibe **todo el colateral**. Su incentivo es la diferencia entre colateral y deuda. El exceso enviado se le devuelve. Los intereses cobrados se registran en `bankReserves`.
 
 ### Seguridad
 - **ReentrancyGuard**: Protección contra ataques de reentrada
@@ -119,7 +125,7 @@ function takeLoan(uint256 loanAmount) external payable nonReentrant whenNotPause
 function repayLoan() external payable nonReentrant whenNotPaused
 
 // Liquidar posición insalubre
-function liquidate(address borrower) external nonReentrant whenNotPaused
+function liquidate(address borrower) external payable nonReentrant whenNotPaused
 ```
 
 ### Funciones Administrativas
@@ -159,16 +165,18 @@ function getPendingInterest(address user) public view returns (uint256)
 
 ## 🧪 Testing
 
-El proyecto incluye una suite completa de **84 tests** que cubren:
+El proyecto incluye una suite completa de **102 tests** que cubren:
 
 - ✅ Deployment y configuración inicial
 - ✅ Sistema de depósitos y retiros
 - ✅ Cálculo y reclamación de intereses
 - ✅ Sistema de préstamos y colateral
-- ✅ Repago de préstamos
+- ✅ Repago de préstamos e intereses de préstamos
+- ✅ Liquidación (pago de deuda, reembolso del exceso, préstamos sanos, pausa)
+- ✅ Límites de liquidez y utilización
 - ✅ Funciones administrativas
 - ✅ Pausable functionality
-- ✅ Receive & Fallback
+- ✅ Receive & Fallback (con las mismas validaciones que `deposit()`)
 - ✅ Funciones de consulta
 - ✅ **Tests de seguridad críticos**
 
@@ -178,7 +186,7 @@ El proyecto incluye una suite completa de **84 tests** que cubren:
 npx hardhat test
 ```
 
-**Resultado: 84/84 tests passing (100%)** ✅
+**Resultado: 102/102 tests passing (100%)** ✅
 
 ## 🔒 Seguridad
 
@@ -202,14 +210,26 @@ error NoDeposit();
 error NoLoan();
 error InsufficientCollateral();
 error LoanHealthy();
+error InsufficientLiquidity();
+error InsufficientRepayment();
+error UtilizationExceeded();
 ```
+
+### Supuestos de confianza (limitaciones conocidas)
+
+- **`emergencyWithdraw()`** permite al owner retirar todo el balance del contrato (incluido el colateral) mientras está pausado. Es un diseño centralizado pensado para rescatar fondos; en producción se mitigaría con una multisig y un timelock.
+- **Sin oráculo de precios:** colateral y préstamo son ambos ETH, así que el ratio solo cambia por los intereses. Un banco real con otros activos necesitaría un oráculo.
+- **Interés simple**, sin compuesto ni tasas dinámicas según la utilización.
+- Proyecto educativo / de portafolio: **no ha sido auditado**.
 
 ## 📈 Constantes del Sistema
 
 ```solidity
 uint256 public constant COLLATERAL_RATIO = 150;      // 150%
 uint256 public constant LIQUIDATION_THRESHOLD = 120; // 120%
-uint256 public constant INTEREST_RATE = 5;           // 5% anual
+uint256 public constant INTEREST_RATE = 5;           // 5% anual (depósitos)
+uint256 public constant BORROW_RATE = 8;             // 8% anual (préstamos)
+uint256 public constant MAX_UTILIZATION = 80;        // 80% de los depósitos
 uint256 public constant MIN_DEPOSIT = 0.01 ether;
 uint256 public constant MIN_LOAN = 0.01 ether;
 ```
@@ -258,3 +278,29 @@ Este proyecto está bajo la Licencia MIT.
 ---
 
 **Nota**: Este es un proyecto educativo. No usar en producción sin una auditoría de seguridad profesional.
+
+## 🌐 Frontend
+
+Dapp en `frontend/` con **Vite + React + TypeScript + wagmi + viem + RainbowKit**.
+
+```bash
+cd frontend
+cp .env.example .env   # y rellena las variables
+npm install
+npm run dev
+```
+
+## 🚀 Despliegue en Sepolia
+
+1. **Wallet de pruebas:** crea una wallet nueva solo para esto y consigue ETH de Sepolia en un faucet (p. ej. [sepolia-faucet.pk910.de](https://sepolia-faucet.pk910.de) o el faucet de Alchemy). Nunca uses tu wallet principal.
+2. **Credenciales:** `cp .env.example .env` en la raíz y completa `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` y `ETHERSCAN_API_KEY`. El `.env` está en `.gitignore`.
+3. **Tests antes de desplegar:** `npm test`
+4. **Desplegar y verificar:**
+   ```bash
+   npm run deploy:sepolia
+   ```
+   El script despliega, espera 5 confirmaciones, verifica el contrato en Etherscan y guarda la dirección en `deployments/sepolia.json`.
+5. **Frontend:** copia las tres variables que imprime el script en `frontend/.env`
+   (`VITE_CONTRACT_ADDRESS`, `VITE_CHAIN_ID=11155111`, `VITE_DEPLOY_BLOCK`) y añade `VITE_WC_PROJECT_ID` (gratis en [cloud.reown.com](https://cloud.reown.com)).
+6. **Publicar el front:** `cd frontend && npm run build`; sube `frontend/dist` a Vercel/Netlify (en Vercel, directorio raíz `frontend` y las mismas variables `VITE_*`).
+7. Añade aquí el enlace al contrato verificado y al front desplegado.

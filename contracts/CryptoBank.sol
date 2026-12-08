@@ -10,9 +10,10 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
  * @dev Banco cripto descentralizado con depósitos, préstamos y sistema de intereses
  * 
  * CARACTERÍSTICAS:
- * - Depósitos de ETH con intereses acumulables
- * - Préstamos con colateral (ratio 150%)
- * - Sistema de liquidación para préstamos insolventes
+ * - Depósitos de ETH con intereses acumulables (5% anual simple)
+ * - Préstamos con colateral (ratio 150%) e interés del 8% anual simple
+ * - Liquidación: el liquidador paga la deuda completa y recibe todo el colateral
+ * - Límite de utilización: los préstamos no pueden superar el 80% de los depósitos
  * - Múltiples usuarios con balances independientes
  * - Pausable en emergencias
  * - Protección contra reentrancy
@@ -35,14 +36,17 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
     error InsufficientCollateral();
     error NoLoan();
     error LoanHealthy();
-    error NotBorrower();
     error ZeroAddress();
-    error InvalidCollateralRatio();
+    error InsufficientLiquidity();
+    error InsufficientRepayment();
+    error UtilizationExceeded();
     
     // ============ Constantes ============
     uint256 public constant COLLATERAL_RATIO = 150; // 150% colateral requerido
     uint256 public constant LIQUIDATION_THRESHOLD = 120; // 120% threshold de liquidación
-    uint256 public constant INTEREST_RATE = 5; // 5% anual
+    uint256 public constant INTEREST_RATE = 5; // 5% anual (depósitos)
+    uint256 public constant BORROW_RATE = 8; // 8% anual (préstamos)
+    uint256 public constant MAX_UTILIZATION = 80; // % máximo de depósitos prestables
     uint256 public constant SECONDS_PER_YEAR = 365 days;
     uint256 public constant MIN_DEPOSIT = 0.01 ether;
     uint256 public constant MIN_LOAN = 0.01 ether;
@@ -52,16 +56,18 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
         uint256 depositBalance;      // Balance depositado
         uint256 depositTimestamp;    // Timestamp del último depósito
         uint256 accruedInterest;     // Interés acumulado
-        uint256 loanBalance;         // Balance del préstamo
+        uint256 loanBalance;         // Principal del préstamo
         uint256 collateralBalance;   // Colateral depositado
-        uint256 loanTimestamp;       // Timestamp del préstamo
+        uint256 loanTimestamp;       // Timestamp de la última acumulación de interés del préstamo
+        uint256 loanInterest;        // Interés del préstamo acumulado y no pagado
     }
     
     // ============ Estado ============
     uint256 public maxBalance;
     uint256 public totalDeposits;
     uint256 public totalLoans;
-    uint256 public bankReserves;
+    uint256 public totalCollateral;  // Colateral en custodia (no prestable)
+    uint256 public bankReserves;     // Intereses de préstamos cobrados por el banco
     
     mapping(address => UserAccount) public accounts;
     
@@ -141,26 +147,7 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
      * Los depósitos generan intereses automáticamente
      */
     function deposit() external payable whenNotPaused nonReentrant {
-        if (msg.value < MIN_DEPOSIT) revert InvalidAmount();
-        
-        UserAccount storage account = accounts[msg.sender];
-        
-        // Calcular y acreditar interés antes del nuevo depósito
-        if (account.depositBalance > 0) {
-            _accrueInterest(msg.sender);
-        }
-        
-        // Verificar límite de balance
-        if (account.depositBalance + msg.value > maxBalance) {
-            revert MaxBalanceExceeded();
-        }
-        
-        // Actualizar estado
-        account.depositBalance += msg.value;
-        account.depositTimestamp = block.timestamp;
-        totalDeposits += msg.value;
-        
-        emit Deposited(msg.sender, msg.value, account.depositBalance, block.timestamp);
+        _deposit(msg.sender, msg.value);
     }
     
     /**
@@ -177,6 +164,7 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
         
         // Checks
         if (_amount > account.depositBalance) revert InsufficientBalance();
+        if (_amount > _freeLiquidity()) revert InsufficientLiquidity();
         
         // Effects
         account.depositBalance -= _amount;
@@ -199,6 +187,7 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
         uint256 interest = account.accruedInterest;
         
         if (interest == 0) revert InvalidAmount();
+        if (interest > _freeLiquidity()) revert InsufficientLiquidity();
         
         // Effects
         account.accruedInterest = 0;
@@ -228,19 +217,24 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
         
         // Calcular colateral requerido
         uint256 requiredCollateral = (_loanAmount * COLLATERAL_RATIO) / 100;
-        
         if (msg.value < requiredCollateral) revert InsufficientCollateral();
         
-        // Verificar que el banco tenga fondos suficientes
-        if (address(this).balance < _loanAmount + msg.value) {
-            revert InsufficientBalance();
+        // Liquidez real: balance previo al envío, sin contar colateral de terceros
+        uint256 liquidity = address(this).balance - msg.value - totalCollateral;
+        if (_loanAmount > liquidity) revert InsufficientBalance();
+        
+        // Límite de utilización: se mantiene una reserva sobre los depósitos
+        if (totalLoans + _loanAmount > (totalDeposits * MAX_UTILIZATION) / 100) {
+            revert UtilizationExceeded();
         }
         
         // Effects
+        _accrueLoanInterest(msg.sender);
         account.loanBalance += _loanAmount;
         account.collateralBalance += msg.value;
         account.loanTimestamp = block.timestamp;
         totalLoans += _loanAmount;
+        totalCollateral += msg.value;
         
         // Interactions
         (bool success, ) = payable(msg.sender).call{value: _loanAmount}("");
@@ -251,45 +245,49 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
     
     /**
      * @dev Devolver préstamo total o parcialmente
+     * El pago se aplica primero a los intereses y después al principal.
+     * El colateral se libera en proporción al principal pagado.
      */
     function repayLoan() external payable whenNotPaused nonReentrant {
         if (msg.value == 0) revert InvalidAmount();
         
         UserAccount storage account = accounts[msg.sender];
-        
         if (account.loanBalance == 0) revert NoLoan();
         
-        uint256 repayAmount = msg.value;
+        _accrueLoanInterest(msg.sender);
+        
+        uint256 principalBefore = account.loanBalance;
+        uint256 debt = principalBefore + account.loanInterest;
         
         // Si paga más de lo que debe, solo tomar lo necesario
-        if (repayAmount > account.loanBalance) {
-            repayAmount = account.loanBalance;
-            
-            // Devolver el exceso
-            uint256 excess = msg.value - repayAmount;
-            if (excess > 0) {
-                (bool success, ) = payable(msg.sender).call{value: excess}("");
-                if (!success) revert TransferFailed();
-            }
-        }
+        uint256 repayAmount = msg.value > debt ? debt : msg.value;
+        uint256 excess = msg.value - repayAmount;
         
-        // Calcular colateral a devolver proporcionalmente
-        uint256 collateralToReturn = (account.collateralBalance * repayAmount) / account.loanBalance;
+        // Intereses primero, luego principal
+        uint256 interestPaid = repayAmount > account.loanInterest ? account.loanInterest : repayAmount;
+        uint256 principalPaid = repayAmount - interestPaid;
+        
+        uint256 collateralToReturn = (account.collateralBalance * principalPaid) / principalBefore;
         
         // Effects
-        account.loanBalance -= repayAmount;
+        account.loanInterest -= interestPaid;
+        account.loanBalance -= principalPaid;
         account.collateralBalance -= collateralToReturn;
-        totalLoans -= repayAmount;
+        totalLoans -= principalPaid;
+        totalCollateral -= collateralToReturn;
+        bankReserves += interestPaid;
         
-        // Si el préstamo se pagó completamente, devolver todo el colateral
+        // Préstamo saldado: liberar el colateral restante (evita polvo por redondeo)
         if (account.loanBalance == 0) {
-            collateralToReturn = account.collateralBalance;
+            collateralToReturn += account.collateralBalance;
+            totalCollateral -= account.collateralBalance;
             account.collateralBalance = 0;
         }
         
-        // Interactions - Devolver colateral
-        if (collateralToReturn > 0) {
-            (bool success, ) = payable(msg.sender).call{value: collateralToReturn}("");
+        // Interactions
+        uint256 refund = collateralToReturn + excess;
+        if (refund > 0) {
+            (bool success, ) = payable(msg.sender).call{value: refund}("");
             if (!success) revert TransferFailed();
         }
         
@@ -300,36 +298,89 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
      * @dev Liquidar un préstamo insolvente
      * @param _borrower Dirección del prestatario a liquidar
      * 
-     * Cualquiera puede liquidar si el ratio de colateral cae por debajo del 120%
+     * Cualquiera puede liquidar si el ratio de colateral sobre la deuda
+     * (principal + intereses) cae por debajo del 120%.
+     * El liquidador DEBE pagar la deuda completa (msg.value) y recibe todo el
+     * colateral. Su incentivo es la diferencia entre colateral y deuda.
+     * El exceso enviado se le devuelve.
      */
-    function liquidate(address _borrower) external whenNotPaused nonReentrant validAddress(_borrower) {
+    function liquidate(address _borrower) external payable whenNotPaused nonReentrant validAddress(_borrower) {
         UserAccount storage account = accounts[_borrower];
         
         if (account.loanBalance == 0) revert NoLoan();
         
-        // Calcular health factor
-        uint256 currentRatio = (account.collateralBalance * 100) / account.loanBalance;
+        _accrueLoanInterest(_borrower);
         
-        if (currentRatio >= LIQUIDATION_THRESHOLD) revert LoanHealthy();
-        
-        // El liquidador paga la deuda
-        uint256 loanAmount = account.loanBalance;
+        uint256 principal = account.loanBalance;
+        uint256 interest = account.loanInterest;
+        uint256 debt = principal + interest;
         uint256 collateralSeized = account.collateralBalance;
+        
+        if ((collateralSeized * 100) / debt >= LIQUIDATION_THRESHOLD) revert LoanHealthy();
+        if (msg.value < debt) revert InsufficientRepayment();
         
         // Effects
         account.loanBalance = 0;
+        account.loanInterest = 0;
         account.collateralBalance = 0;
-        totalLoans -= loanAmount;
+        totalLoans -= principal;
+        totalCollateral -= collateralSeized;
+        bankReserves += interest;
         
-        // El liquidador se queda con el colateral (con descuento por liquidación)
-        // Interactions
-        (bool success, ) = payable(msg.sender).call{value: collateralSeized}("");
+        // Interactions: colateral al liquidador + devolución del exceso pagado
+        (bool success, ) = payable(msg.sender).call{value: collateralSeized + (msg.value - debt)}("");
         if (!success) revert TransferFailed();
         
-        emit Liquidated(msg.sender, _borrower, loanAmount, collateralSeized, block.timestamp);
+        emit Liquidated(msg.sender, _borrower, principal, collateralSeized, block.timestamp);
     }
     
     // ============ Funciones Internas ============
+    
+    /**
+     * @dev Lógica común de depósito (usada por deposit() y receive())
+     */
+    function _deposit(address _user, uint256 _amount) internal {
+        if (_amount < MIN_DEPOSIT) revert InvalidAmount();
+        
+        UserAccount storage account = accounts[_user];
+        
+        // Acreditar interés antes del nuevo depósito
+        if (account.depositBalance > 0) {
+            _accrueInterest(_user);
+        }
+        
+        if (account.depositBalance + _amount > maxBalance) revert MaxBalanceExceeded();
+        
+        account.depositBalance += _amount;
+        account.depositTimestamp = block.timestamp;
+        totalDeposits += _amount;
+        
+        emit Deposited(_user, _amount, account.depositBalance, block.timestamp);
+    }
+    
+    /**
+     * @dev Fondos del banco que no son colateral de prestatarios
+     */
+    function _freeLiquidity() internal view returns (uint256) {
+        return address(this).balance - totalCollateral;
+    }
+    
+    /**
+     * @dev Acumular interés del préstamo (interés simple sobre el principal)
+     */
+    function _accrueLoanInterest(address _user) internal {
+        UserAccount storage account = accounts[_user];
+        if (account.loanBalance == 0) return;
+        
+        account.loanInterest += _pendingLoanInterest(account);
+        account.loanTimestamp = block.timestamp;
+    }
+    
+    function _pendingLoanInterest(UserAccount memory account) internal view returns (uint256) {
+        if (account.loanBalance == 0) return 0;
+        uint256 timeElapsed = block.timestamp - account.loanTimestamp;
+        return (account.loanBalance * BORROW_RATE * timeElapsed) / (100 * SECONDS_PER_YEAR);
+    }
     
     /**
      * @dev Calcular y acumular interés para un usuario
@@ -405,7 +456,8 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
         uint256 totalBalance,
         uint256 loanBalance,
         uint256 collateralBalance,
-        uint256 healthFactor
+        uint256 healthFactor,
+        uint256 loanInterest
     ) {
         UserAccount memory account = accounts[_user];
         
@@ -416,9 +468,11 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
             pendingInterest = (account.depositBalance * INTEREST_RATE * timeElapsed) / (100 * SECONDS_PER_YEAR);
         }
         
+        // Deuda = principal + intereses (acumulados y pendientes)
+        uint256 totalLoanInterest = account.loanInterest + _pendingLoanInterest(account);
         uint256 health = 0;
         if (account.loanBalance > 0) {
-            health = (account.collateralBalance * 100) / account.loanBalance;
+            health = (account.collateralBalance * 100) / (account.loanBalance + totalLoanInterest);
         }
         
         return (
@@ -427,7 +481,8 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
             account.depositBalance + account.accruedInterest + pendingInterest,
             account.loanBalance,
             account.collateralBalance,
-            health
+            health,
+            totalLoanInterest
         );
     }
     
@@ -446,8 +501,8 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
         
         if (account.loanBalance == 0) return false;
         
-        uint256 currentRatio = (account.collateralBalance * 100) / account.loanBalance;
-        return currentRatio < LIQUIDATION_THRESHOLD;
+        uint256 debt = account.loanBalance + account.loanInterest + _pendingLoanInterest(account);
+        return (account.collateralBalance * 100) / debt < LIQUIDATION_THRESHOLD;
     }
     
     /**
@@ -475,30 +530,17 @@ contract CryptoBank is Ownable, ReentrancyGuard, Pausable {
             totalDeposits,
             totalLoans,
             address(this).balance,
-            address(this).balance - totalLoans
+            _freeLiquidity()
         );
     }
     
     // ============ Receive & Fallback ============
     
     /**
-     * @dev Recibir ETH directamente (se trata como depósito)
+     * @dev Recibir ETH directamente (se trata como depósito, con las mismas validaciones)
      */
-    receive() external payable {
-        if (msg.value > 0) {
-            // Tratar como depósito automático
-            UserAccount storage account = accounts[msg.sender];
-            
-            if (account.depositBalance > 0) {
-                _accrueInterest(msg.sender);
-            }
-            
-            account.depositBalance += msg.value;
-            account.depositTimestamp = block.timestamp;
-            totalDeposits += msg.value;
-            
-            emit Deposited(msg.sender, msg.value, account.depositBalance, block.timestamp);
-        }
+    receive() external payable whenNotPaused nonReentrant {
+        _deposit(msg.sender, msg.value);
     }
     
     fallback() external payable {
