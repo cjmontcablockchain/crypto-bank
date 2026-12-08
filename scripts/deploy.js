@@ -26,7 +26,7 @@ async function main() {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, `${network.name}.json`),
-    JSON.stringify({ address, chainId: Number(chainId), deployBlock: receipt.blockNumber, maxBalance: maxBalance.toString(), deployer: deployer.address }, null, 2) + "\n",
+    JSON.stringify({ address, chainId: Number(chainId), deployBlock: receipt.blockNumber, maxBalance: maxBalance.toString() }, null, 2) + "\n",
   );
 
   // Verificación en Etherscan (solo en redes públicas)

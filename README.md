@@ -281,26 +281,56 @@ Este proyecto está bajo la Licencia MIT.
 
 ## 🌐 Frontend
 
-Dapp en `frontend/` con **Vite + React + TypeScript + wagmi + viem + RainbowKit**.
+Dapp en `frontend/` con **Vite + React + TypeScript + wagmi 2 + viem + RainbowKit**.
+
+Funcionalidades: conexión de wallet (MetaMask, WalletConnect…), depósitos, retiros, intereses, préstamos con colateral, liquidaciones, panel de administración (solo visible para el owner), historial de eventos en vivo, estados de transacción y errores del contrato traducidos, y detección de red incorrecta.
 
 ```bash
 cd frontend
-cp .env.example .env   # y rellena las variables
+cp .env.example .env   # y rellena las variables (ver abajo)
 npm install
 npm run dev
 ```
 
-## 🚀 Despliegue en Sepolia
+Variables de `frontend/.env`:
 
-1. **Wallet de pruebas:** crea una wallet nueva solo para esto y consigue ETH de Sepolia en un faucet (p. ej. [sepolia-faucet.pk910.de](https://sepolia-faucet.pk910.de) o el faucet de Alchemy). Nunca uses tu wallet principal.
-2. **Credenciales:** `cp .env.example .env` en la raíz y completa `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` y `ETHERSCAN_API_KEY`. El `.env` está en `.gitignore`.
-3. **Tests antes de desplegar:** `npm test`
-4. **Desplegar y verificar:**
+| Variable | Descripción |
+|---|---|
+| `VITE_CONTRACT_ADDRESS` | Dirección del contrato desplegado |
+| `VITE_CHAIN_ID` | `31337` (Hardhat local) o `11155111` (Sepolia) |
+| `VITE_DEPLOY_BLOCK` | Bloque de despliegue, acelera la lectura del historial |
+| `VITE_WC_PROJECT_ID` | Project ID gratuito de [Reown](https://cloud.reown.com) (WalletConnect) |
+| `VITE_SEPOLIA_RPC` | (Opcional) RPC propio de Sepolia |
+
+## 🌍 Despliegue en Sepolia (testnet)
+
+| | |
+|---|---|
+| Red | Sepolia (chain id `11155111`) |
+| Contrato `CryptoBank` | [`0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901`](https://sepolia.etherscan.io/address/0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901) |
+| Bloque de despliegue | `12296378` |
+| Balance máximo por usuario | 10 ETH |
+
+Es un despliegue de pruebas con ETH sin valor real. Los datos públicos también están en [`deployments/sepolia.json`](deployments/sepolia.json).
+
+Para interactuar con él: añade la red Sepolia a tu wallet, consigue ETH de prueba en un faucet y arranca el front con las variables de la tabla anterior.
+
+## 🛠️ Cómo desplegar tu propia instancia
+
+1. **Wallet de pruebas:** crea una wallet nueva solo para esto y consigue ETH de Sepolia en un faucet (p. ej. [sepolia-faucet.pk910.de](https://sepolia-faucet.pk910.de)). Nunca uses tu wallet principal.
+2. **Credenciales:** `cp .env.example .env` en la raíz y completa `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` y `ETHERSCAN_API_KEY`. Edita siempre `.env`, nunca `.env.example`.
+3. **Tests:** `npm test`
+4. **Desplegar y verificar:** `npm run deploy:sepolia`. El script despliega, espera 5 confirmaciones, intenta verificar el contrato en Etherscan y guarda los datos públicos en `deployments/sepolia.json`.
+   Si la verificación falla por retraso de indexación, repítela con:
    ```bash
-   npm run deploy:sepolia
+   npx hardhat verify --network sepolia <DIRECCION> <MAX_BALANCE_EN_WEI>
    ```
-   El script despliega, espera 5 confirmaciones, verifica el contrato en Etherscan y guarda la dirección en `deployments/sepolia.json`.
-5. **Frontend:** copia las tres variables que imprime el script en `frontend/.env`
-   (`VITE_CONTRACT_ADDRESS`, `VITE_CHAIN_ID=11155111`, `VITE_DEPLOY_BLOCK`) y añade `VITE_WC_PROJECT_ID` (gratis en [cloud.reown.com](https://cloud.reown.com)).
-6. **Publicar el front:** `cd frontend && npm run build`; sube `frontend/dist` a Vercel/Netlify (en Vercel, directorio raíz `frontend` y las mismas variables `VITE_*`).
-7. Añade aquí el enlace al contrato verificado y al front desplegado.
+5. **Frontend:** copia en `frontend/.env` las variables que imprime el script.
+6. **Publicar el front:** `cd frontend && npm run build` y sube `frontend/dist` a Vercel o Netlify. En Vercel, usa `frontend` como directorio raíz y define las mismas variables `VITE_*` en el panel del proyecto.
+
+## 🔐 Gestión de secretos
+
+- `.env`, `frontend/.env` y cualquier variante están en `.gitignore`; solo se versionan las plantillas `.env.example`.
+- Las claves (clave privada del deployer, API keys, URLs de RPC con clave) viven únicamente en archivos `.env` locales y nunca se suben al repositorio.
+- Las variables `VITE_*` del front se incluyen en el código que recibe el navegador, así que **no pongas ahí nada secreto**. Si usas un RPC con API key, aplícale restricciones de dominio en el proveedor.
+- Usa siempre una wallet de pruebas dedicada para desplegar.
