@@ -12,3 +12,14 @@ node_modules
 # solidity-coverage files
 /coverage
 /coverage.json
+
+# Secretos: nunca versionar
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.keystore
+keystore/
+*mnemonic*
+*.secret
