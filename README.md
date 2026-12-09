@@ -99,7 +99,7 @@ crypto-bank/
 ├── contracts/
 │   └── CryptoBank.sol          # Main contract
 ├── test/
-│   └── CryptoBank.test.js      # Test suite (102 tests)
+│   └── CryptoBank.test.js      # Test suite (93 tests)
 ├── scripts/
 │   └── deploy.js               # Deploy (+ Etherscan verification on public networks)
 ├── deployments/
@@ -177,7 +177,7 @@ function getPendingInterest(address user) external view returns (uint256)
 
 ## 🧪 Testing
 
-The project ships with **102 tests** covering:
+The project ships with **93 tests** covering:
 
 - ✅ Deployment and initial configuration
 - ✅ Deposits and withdrawals
@@ -195,7 +195,7 @@ The project ships with **102 tests** covering:
 npm test
 ```
 
-**Result: 102/102 passing** ✅
+**Result: 93/93 passing** ✅
 
 ## 🔒 Security
 
