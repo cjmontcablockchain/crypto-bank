@@ -6,6 +6,7 @@ A decentralized banking protocol on Ethereum: ETH deposits that earn interest, o
 
 | | |
 |---|---|
+| dApp | [crypto-bank-jet.vercel.app](https://crypto-bank-jet.vercel.app) |
 | Network | Sepolia (chain id `11155111`) |
 | Contract | [`0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901`](https://sepolia.etherscan.io/address/0xbb9507cBCC14a31B29e5F8cf4E4427684BB98901#code) |
 | Verification | ✅ Source code verified on Etherscan (solc 0.8.24, optimizer 200 runs) |
