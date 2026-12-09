@@ -455,8 +455,9 @@ describe("CryptoBank - Security & Comprehensive Tests", function () {
       
       await bank.connect(user2).repayLoan({ value: ethers.parseEther("1") });
       
+      // El pago cubre primero los intereses (unos segundos de interés) y luego principal
       const account = await bank.getAccount(user2.address);
-      expect(account.loanBalance).to.equal(ethers.parseEther("1"));
+      expect(account.loanBalance).to.be.closeTo(ethers.parseEther("1"), ethers.parseEther("0.0001"));
     });
 
     it("Should return proportional collateral on partial repayment", async function () {
@@ -519,7 +520,7 @@ describe("CryptoBank - Security & Comprehensive Tests", function () {
       
       await bank.connect(user2).repayLoan({ value: ethers.parseEther("1") });
       
-      expect(await bank.totalLoans()).to.equal(ethers.parseEther("1"));
+      expect(await bank.totalLoans()).to.be.closeTo(ethers.parseEther("1"), ethers.parseEther("0.0001"));
     });
   });
 
@@ -856,6 +857,224 @@ describe("CryptoBank - Security & Comprehensive Tests", function () {
       await expect(
         bank.connect(attacker).unpause()
       ).to.be.revertedWithCustomError(bank, "OwnableUnauthorizedAccount");
+    });
+  });
+
+  // =====================================================================
+  // Correcciones: intereses de préstamos, liquidación y receive()
+  // =====================================================================
+  const YEAR = 365 * 24 * 60 * 60;
+  const eth = (v) => ethers.parseEther(v);
+
+  describe("Loan Interest", function () {
+    it("Should accrue 8% annual interest on the loan", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("2"), { value: eth("3") });
+
+      await time.increase(YEAR);
+
+      const account = await bank.getAccount(user2.address);
+      expect(account.loanInterest).to.be.closeTo(eth("0.16"), eth("0.0001"));
+    });
+
+    it("Should include interest in the health factor", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("2"), { value: eth("3") });
+      expect((await bank.getAccount(user2.address)).healthFactor).to.equal(150);
+
+      await time.increase(YEAR); // deuda = 2.16 -> 3 / 2.16 = 138 %
+      expect((await bank.getAccount(user2.address)).healthFactor).to.equal(138);
+    });
+
+    it("Should apply repayment to interest first and credit bankReserves", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("2"), { value: eth("3") });
+      await time.increase(YEAR);
+
+      await bank.connect(user2).repayLoan({ value: eth("0.16") });
+
+      const account = await bank.getAccount(user2.address);
+      expect(account.loanBalance).to.equal(eth("2")); // solo se pagó interés
+      expect(await bank.bankReserves()).to.be.closeTo(eth("0.16"), eth("0.0001"));
+      expect(account.collateralBalance).to.equal(eth("3"));
+    });
+
+    it("Should require principal + interest to close a loan and release all collateral", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("2"), { value: eth("3") });
+      await time.increase(YEAR);
+
+      await bank.connect(user2).repayLoan({ value: eth("3") }); // paga de más: se devuelve el exceso
+
+      const account = await bank.accounts(user2.address);
+      expect(account.loanBalance).to.equal(0);
+      expect(account.loanInterest).to.equal(0);
+      expect(account.collateralBalance).to.equal(0);
+      expect(await bank.totalLoans()).to.equal(0);
+      expect(await bank.totalCollateral()).to.equal(0);
+    });
+
+    it("Should accrue pending interest when taking a second loan", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("1"), { value: eth("1.5") });
+      await time.increase(YEAR);
+      await bank.connect(user2).takeLoan(eth("1"), { value: eth("1.5") });
+
+      const account = await bank.accounts(user2.address);
+      expect(account.loanInterest).to.be.closeTo(eth("0.08"), eth("0.0001"));
+      expect(account.loanBalance).to.equal(eth("2"));
+    });
+  });
+
+  describe("Liquidity & utilization limits", function () {
+    it("Should not lend more than 80% of deposits", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+
+      await expect(
+        bank.connect(user2).takeLoan(eth("8.1"), { value: eth("12.2") })
+      ).to.be.revertedWithCustomError(bank, "UtilizationExceeded");
+
+      await expect(
+        bank.connect(user2).takeLoan(eth("8"), { value: eth("12") })
+      ).to.emit(bank, "LoanTaken");
+    });
+
+    it("Should not let a withdrawal consume borrowers' collateral", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("8"), { value: eth("12") });
+
+      // Liquidez libre = 10 - 8 = 2 ETH; los 12 ETH de colateral no son retirables
+      await expect(
+        bank.connect(user1).withdraw(eth("3"))
+      ).to.be.revertedWithCustomError(bank, "InsufficientLiquidity");
+      await bank.connect(user1).withdraw(eth("2"));
+    });
+
+    it("Should track totalCollateral and expose liquidity without underflow", async function () {
+      const { bank, user1, user2 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("8"), { value: eth("12") });
+
+      expect(await bank.totalCollateral()).to.equal(eth("12"));
+      const stats = await bank.getBankStats();
+      expect(stats._availableLiquidity).to.equal(eth("2"));
+    });
+  });
+
+  describe("Liquidation", function () {
+    async function riskyLoanFixture() {
+      const base = await deployCryptoBankFixture();
+      const { bank, user1, user2 } = base;
+      await bank.connect(user1).deposit({ value: eth("10") });
+      await bank.connect(user2).takeLoan(eth("2"), { value: eth("3") }); // 150 %
+      return base;
+    }
+
+    it("Should not liquidate a healthy loan", async function () {
+      const { bank, user2, user3 } = await loadFixture(riskyLoanFixture);
+      expect(await bank.canLiquidate(user2.address)).to.be.false;
+      await expect(
+        bank.connect(user3).liquidate(user2.address, { value: eth("3") })
+      ).to.be.revertedWithCustomError(bank, "LoanHealthy");
+    });
+
+    it("Should revert when there is no loan", async function () {
+      const { bank, user3 } = await loadFixture(riskyLoanFixture);
+      await expect(
+        bank.connect(user3).liquidate(user3.address)
+      ).to.be.revertedWithCustomError(bank, "NoLoan");
+    });
+
+    it("Should become liquidable as interest pushes the ratio below 120%", async function () {
+      const { bank, user2 } = await loadFixture(riskyLoanFixture);
+      await time.increase(3 * YEAR); // deuda = 2 + 0.48 = 2.48 -> 3/2.48 = 120.9 %
+      expect(await bank.canLiquidate(user2.address)).to.be.false;
+      await time.increase(YEAR / 2); // deuda ~ 2.56 -> 117 %
+      expect(await bank.canLiquidate(user2.address)).to.be.true;
+    });
+
+    it("Should force the liquidator to pay the debt and give them the collateral", async function () {
+      const { bank, user2, user3 } = await loadFixture(riskyLoanFixture);
+      await time.increase(4 * YEAR); // deuda ~ 2.64 ETH, colateral 3 ETH
+
+      await expect(
+        bank.connect(user3).liquidate(user2.address, { value: eth("1") })
+      ).to.be.revertedWithCustomError(bank, "InsufficientRepayment");
+
+      const bankBefore = await ethers.provider.getBalance(await bank.getAddress());
+      const tx = await bank.connect(user3).liquidate(user2.address, { value: eth("3") });
+      await expect(tx).to.emit(bank, "Liquidated");
+
+      const bankAfter = await ethers.provider.getBalance(await bank.getAddress());
+      // El banco cobra la deuda (~2.64) y entrega el colateral (3): neto -0.36 ETH
+      expect(bankAfter - bankBefore).to.be.closeTo(eth("-0.36"), eth("0.01"));
+
+      const account = await bank.accounts(user2.address);
+      expect(account.loanBalance).to.equal(0);
+      expect(account.collateralBalance).to.equal(0);
+      expect(await bank.totalLoans()).to.equal(0);
+      expect(await bank.totalCollateral()).to.equal(0);
+      expect(await bank.bankReserves()).to.be.closeTo(eth("0.64"), eth("0.01"));
+    });
+
+    it("Should refund any excess paid by the liquidator", async function () {
+      const { bank, user2, user3 } = await loadFixture(riskyLoanFixture);
+      await time.increase(4 * YEAR);
+
+      const before = await ethers.provider.getBalance(user3.address);
+      const tx = await bank.connect(user3).liquidate(user2.address, { value: eth("50") });
+      const r = await tx.wait();
+      const after = await ethers.provider.getBalance(user3.address);
+
+      // Neto del liquidador: + colateral (3) - deuda (~2.64) - gas
+      expect(after - before + r.gasUsed * r.gasPrice).to.be.closeTo(eth("0.36"), eth("0.01"));
+    });
+
+    it("Should be blocked while paused", async function () {
+      const { bank, owner, user2, user3 } = await loadFixture(riskyLoanFixture);
+      await time.increase(4 * YEAR);
+      await bank.connect(owner).pause();
+      await expect(
+        bank.connect(user3).liquidate(user2.address, { value: eth("3") })
+      ).to.be.revertedWithCustomError(bank, "EnforcedPause");
+    });
+
+    it("Should reject the zero address", async function () {
+      const { bank, user3 } = await loadFixture(riskyLoanFixture);
+      await expect(
+        bank.connect(user3).liquidate(ethers.ZeroAddress)
+      ).to.be.revertedWithCustomError(bank, "ZeroAddress");
+    });
+  });
+
+  describe("receive() enforces the same rules as deposit()", function () {
+    it("Should reject amounts below the minimum deposit", async function () {
+      const { bank, user1 } = await loadFixture(deployCryptoBankFixture);
+      await expect(
+        user1.sendTransaction({ to: await bank.getAddress(), value: eth("0.001") })
+      ).to.be.revertedWithCustomError(bank, "InvalidAmount");
+    });
+
+    it("Should enforce maxBalance", async function () {
+      const { bank, user1 } = await loadFixture(deployCryptoBankFixture);
+      await expect(
+        user1.sendTransaction({ to: await bank.getAddress(), value: eth("101") })
+      ).to.be.revertedWithCustomError(bank, "MaxBalanceExceeded");
+    });
+
+    it("Should be blocked while paused", async function () {
+      const { bank, owner, user1 } = await loadFixture(deployCryptoBankFixture);
+      await bank.connect(owner).pause();
+      await expect(
+        user1.sendTransaction({ to: await bank.getAddress(), value: eth("1") })
+      ).to.be.revertedWithCustomError(bank, "EnforcedPause");
     });
   });
 });
